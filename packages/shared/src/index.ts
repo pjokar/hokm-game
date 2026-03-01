@@ -16,6 +16,19 @@ export interface Card {
   suit: Suit;
 }
 
+/** Card ID for network: rank + suit letter, e.g. "AS", "10H", "2C" */
+export type CardId = string;
+const SUIT_LETTERS = ["S", "H", "D", "C"] as const; // ♠♥♦♣
+export function buildDeck(): CardId[] {
+  const deck: CardId[] = [];
+  for (const r of RANKS) {
+    for (const s of SUIT_LETTERS) {
+      deck.push(`${r}${s}`);
+    }
+  }
+  return deck;
+}
+
 // --- Player & Table ---
 export const SEATS = 4;
 /** Team A: seats 0,2 — Team B: seats 1,3 */
@@ -30,11 +43,13 @@ export interface Player {
 
 export type TablePhase = "LOBBY" | "PLAYING";
 
+/** currentTrick[seat] = cardId played by that seat (or null). Length 4. */
 export interface TableState {
   tableId: string;
   phase: TablePhase;
-  turnSeat: number; // 0..SEATS-1, meaningful when phase === "PLAYING"
+  turnSeat: number;
   players: Player[];
+  currentTrick: (CardId | null)[]; // length SEATS, index = seat
 }
 
 // --- Socket.IO event payloads ---
@@ -43,12 +58,19 @@ export interface TableJoinPayload {
   playerName: string;
 }
 
+export interface PlayCardPayload {
+  tableId: string;
+  cardId: CardId;
+}
+
 /** Events the client sends → server listens */
 export interface ClientToServerEvents {
   "table:join": (payload: TableJoinPayload) => void;
+  "game:playCard": (payload: PlayCardPayload) => void;
 }
 
 /** Events the server sends → client listens */
 export interface ServerToClientEvents {
   "table:state": (state: TableState) => void;
+  "game:hand": (hand: CardId[]) => void;
 }

@@ -8,9 +8,11 @@ import {
   Text,
   type Container as IContainer,
 } from "pixi.js";
-import { getCardLabel, getDummyHand, type CardData } from "@/lib/hokm/cards";
-import { getHandFanLayout, TABLE_CENTER } from "@/lib/hokm/tableLayout";
-import { runTween } from "@/lib/hokm/tween";
+import { cardIdToCard, getCardLabel } from "@/lib/hokm/cards";
+import { getHandFanLayout, getTrickCardPosition } from "@/lib/hokm/tableLayout";
+import type { TableState } from "@hokm/shared";
+import type { CardId } from "@hokm/shared";
+import { SEATS } from "@hokm/shared";
 
 const WIDTH = 800;
 const HEIGHT = 450;
@@ -20,12 +22,23 @@ const CARD_HEIGHT = 68;
 const CARD_RADIUS = 6;
 const CARD_HOVER_SCALE = 1.08;
 const CARD_HOVER_LIFT = -12;
-const TWEEN_DURATION_MS = 350;
 
-function createCardView(card: CardData): IContainer {
+export interface PixiTableProps {
+  hand: CardId[];
+  tableState: TableState;
+  tableId: string;
+  mySeat: number | null;
+  onPlayCard: (cardId: CardId) => void;
+}
+
+function createCardView(
+  cardLabel: string,
+  isRed: boolean,
+  opts: { interactive: boolean; onClick?: () => void }
+): IContainer {
   const container = new Container();
-  container.eventMode = "static";
-  container.cursor = "pointer";
+  container.eventMode = opts.interactive ? "static" : "none";
+  if (opts.interactive) container.cursor = "pointer";
 
   const bg = new Graphics();
   bg.roundRect(0, 0, CARD_WIDTH, CARD_HEIGHT, CARD_RADIUS);
@@ -33,9 +46,8 @@ function createCardView(card: CardData): IContainer {
   bg.stroke({ width: 1, color: 0x333333 });
   container.addChild(bg);
 
-  const isRed = card.suit === "♥" || card.suit === "♦";
   const label = new Text({
-    text: getCardLabel(card),
+    text: cardLabel,
     style: {
       fontSize: 14,
       fill: isRed ? 0xcc0000 : 0x111111,
@@ -48,11 +60,15 @@ function createCardView(card: CardData): IContainer {
   container.addChild(label);
 
   container.pivot.set(CARD_WIDTH / 2, CARD_HEIGHT / 2);
+  if (opts.onClick)
+    container.on("pointerdown", opts.onClick);
   return container;
 }
 
-export function PixiTable() {
+export function PixiTable({ hand, tableState, tableId, mySeat, onPlayCard }: PixiTableProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const propsRef = useRef({ hand, tableState, mySeat, onPlayCard });
+  propsRef.current = { hand, tableState, mySeat, onPlayCard };
 
   useEffect(() => {
     const container = containerRef.current;
@@ -60,6 +76,7 @@ export function PixiTable() {
 
     let app: Application | null = null;
 
+    const intervalIdRef: { current: ReturnType<typeof setInterval> | null } = { current: null };
     const init = async () => {
       app = new Application();
       await app.init({
@@ -85,45 +102,66 @@ export function PixiTable() {
       title.y = 16;
       stage.addChild(title);
 
+      const trickContainer = new Container();
+      stage.addChild(trickContainer);
+
       const handContainer = new Container();
       stage.addChild(handContainer);
 
-      const hand = getDummyHand();
-      const layouts = getHandFanLayout(hand.length);
+      function redraw() {
+        const { hand: h, tableState: ts, mySeat: seat, onPlayCard: play } = propsRef.current;
+        const isMyTurn = seat !== null && ts.phase === "PLAYING" && ts.turnSeat === seat;
 
-      hand.forEach((card, i) => {
-        const view = createCardView(card);
-        const layout = layouts[i];
-        view.x = layout.x;
-        view.y = layout.y;
-        view.rotation = layout.rotation;
-        view.zIndex = i;
+        trickContainer.removeChildren();
+        const trick = ts.currentTrick ?? [];
+        for (let s = 0; s < SEATS; s++) {
+          const cardId = trick[s];
+          if (cardId) {
+            const card = cardIdToCard(cardId);
+            const pos = getTrickCardPosition(s);
+            const view = createCardView(getCardLabel(card), card.suit === "♥" || card.suit === "♦", { interactive: false });
+            view.x = pos.x;
+            view.y = pos.y;
+            view.rotation = 0;
+            view.zIndex = 10;
+            trickContainer.addChild(view);
+          }
+        }
 
-        view.on("pointerover", () => {
-          view.zIndex = 100;
-          view.scale.set(CARD_HOVER_SCALE);
-          view.y = layout.y + CARD_HOVER_LIFT;
-        });
-        view.on("pointerout", () => {
-          view.zIndex = i;
-          view.scale.set(1);
+        handContainer.removeChildren();
+        const layouts = getHandFanLayout(h.length);
+        h.forEach((cardId, i) => {
+          const card = cardIdToCard(cardId);
+          const layout = layouts[i];
+          const view = createCardView(
+            getCardLabel(card),
+            card.suit === "♥" || card.suit === "♦",
+            {
+              interactive: isMyTurn,
+              onClick: isMyTurn ? () => play(cardId) : undefined,
+            }
+          );
+          view.x = layout.x;
           view.y = layout.y;
-        });
-        view.on("pointerdown", () => {
-          view.eventMode = "none";
-          view.zIndex = 5;
-          const startX = view.x;
-          const startY = view.y;
-          const startRot = view.rotation;
-          runTween(app!.ticker, TWEEN_DURATION_MS, (t) => {
-            view.x = startX + (TABLE_CENTER.x - startX) * t;
-            view.y = startY + (TABLE_CENTER.y - startY) * t;
-            view.rotation = startRot * (1 - t);
+          view.rotation = layout.rotation;
+          view.zIndex = i;
+          view.on("pointerover", () => {
+            if (!isMyTurn) return;
+            view.zIndex = 100;
+            view.scale.set(CARD_HOVER_SCALE);
+            view.y = layout.y + CARD_HOVER_LIFT;
           });
+          view.on("pointerout", () => {
+            view.zIndex = i;
+            view.scale.set(1);
+            view.y = layout.y;
+          });
+          handContainer.addChild(view);
         });
+      }
 
-        handContainer.addChild(view);
-      });
+      redraw();
+      intervalIdRef.current = setInterval(redraw, 200);
 
       app.canvas.style.maxWidth = "100%";
       app.canvas.style.height = "auto";
@@ -131,14 +169,16 @@ export function PixiTable() {
       container.appendChild(app.canvas);
     };
 
-    init();
+    void init();
+
     return () => {
+      if (intervalIdRef.current) clearInterval(intervalIdRef.current);
       if (app) {
         app.destroy(true, true);
         app = null;
       }
     };
-  }, []);
+  }, [tableId]);
 
   return (
     <div

@@ -33,3 +33,16 @@ export function getHandFanLayout(count: number): CardLayout[] {
 }
 
 export const TABLE_CENTER = { x: 400, y: 225 };
+
+/** Offset from table center for each seat's card in the trick (0=top, 1=right, 2=bottom, 3=left) */
+const TRICK_OFFSETS = [
+  { x: 0, y: -45 },
+  { x: 55, y: 0 },
+  { x: 0, y: 45 },
+  { x: -55, y: 0 },
+];
+
+export function getTrickCardPosition(seatIndex: number): { x: number; y: number } {
+  const o = TRICK_OFFSETS[seatIndex] ?? { x: 0, y: 0 };
+  return { x: TABLE_CENTER.x + o.x, y: TABLE_CENTER.y + o.y };
+}

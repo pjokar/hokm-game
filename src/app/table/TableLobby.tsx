@@ -8,33 +8,42 @@ import type {
   ServerToClientEvents,
   TableState,
 } from "@hokm/shared";
+import type { CardId } from "@hokm/shared";
 import { SEATS, TEAM_A_SEATS } from "@hokm/shared";
+import { PixiTable } from "./PixiTable";
 
 export function TableLobby() {
   const socketRef = useRef<Socket<ServerToClientEvents, ClientToServerEvents> | null>(null);
   const [connected, setConnected] = useState(false);
+  const [socketId, setSocketId] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [tableId, setTableId] = useState("");
   const [tableState, setTableState] = useState<TableState | null>(null);
+  const [hand, setHand] = useState<CardId[]>([]);
 
   useEffect(() => {
     const url = getGameServerUrl();
     const socket = io(url, { autoConnect: true }) as Socket<ServerToClientEvents, ClientToServerEvents>;
     socketRef.current = socket;
 
-    socket.on("connect", () => setConnected(true));
+    socket.on("connect", () => {
+      setConnected(true);
+      setSocketId(socket.id ?? null);
+    });
     socket.on("disconnect", () => {
       setConnected(false);
+      setSocketId(null);
       setTableState(null);
+      setHand([]);
     });
-    socket.on("table:state", (state: TableState) => {
-      setTableState(state);
-    });
+    socket.on("table:state", (state: TableState) => setTableState(state));
+    socket.on("game:hand", (cards: CardId[]) => setHand(cards));
 
     return () => {
       socket.off("connect");
       socket.off("disconnect");
       socket.off("table:state");
+      socket.off("game:hand");
       socket.disconnect();
       socketRef.current = null;
     };
@@ -50,7 +59,8 @@ export function TableLobby() {
   }
 
   return (
-    <div className="rounded-lg border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-700 dark:bg-zinc-800 min-w-[240px]">
+    <div className="flex flex-col gap-4 md:flex-row md:items-start">
+    <div className="rounded-lg border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-700 dark:bg-zinc-800 min-w-[240px] flex-shrink-0">
       <h2 className="text-sm font-semibold text-zinc-700 dark:text-zinc-300 mb-3">
         Lobby
       </h2>
@@ -116,6 +126,20 @@ export function TableLobby() {
           </div>
         </div>
       )}
+    </div>
+    {tableState && (
+      <PixiTable
+        hand={hand}
+        tableState={tableState}
+        tableId={tableId.trim()}
+        mySeat={tableState.players.find((p) => p.id === socketId)?.seat ?? null}
+        onPlayCard={(cardId) => {
+          const t = tableId.trim();
+          if (t && socketRef.current?.connected)
+            socketRef.current.emit("game:playCard", { tableId: t, cardId });
+        }}
+      />
+    )}
     </div>
   );
 }

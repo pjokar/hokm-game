@@ -6,6 +6,16 @@ export const RANKS = [
     "A", "K", "Q", "J", "10", "9", "8", "7", "6", "5", "4", "3", "2",
 ];
 export const SUITS = ["♠", "♥", "♦", "♣"];
+const SUIT_LETTERS = ["S", "H", "D", "C"]; // ♠♥♦♣
+export function buildDeck() {
+    const deck = [];
+    for (const r of RANKS) {
+        for (const s of SUIT_LETTERS) {
+            deck.push(`${r}${s}`);
+        }
+    }
+    return deck;
+}
 // --- Player & Table ---
 export const SEATS = 4;
 /** Team A: seats 0,2 — Team B: seats 1,3 */
