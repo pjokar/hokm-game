@@ -5,18 +5,17 @@ import { io, type Socket } from "socket.io-client";
 import { getGameServerUrl } from "@/lib/game-server";
 import type {
   ClientToServerEvents,
-  Player,
   ServerToClientEvents,
   TableState,
 } from "@hokm/shared";
+import { SEATS, TEAM_A_SEATS } from "@hokm/shared";
 
 export function TableLobby() {
   const socketRef = useRef<Socket<ServerToClientEvents, ClientToServerEvents> | null>(null);
   const [connected, setConnected] = useState(false);
   const [name, setName] = useState("");
   const [tableId, setTableId] = useState("");
-  const [players, setPlayers] = useState<Player[]>([]);
-  const [joinedTableId, setJoinedTableId] = useState<string | null>(null);
+  const [tableState, setTableState] = useState<TableState | null>(null);
 
   useEffect(() => {
     const url = getGameServerUrl();
@@ -26,12 +25,10 @@ export function TableLobby() {
     socket.on("connect", () => setConnected(true));
     socket.on("disconnect", () => {
       setConnected(false);
-      setPlayers([]);
-      setJoinedTableId(null);
+      setTableState(null);
     });
     socket.on("table:state", (state: TableState) => {
-      setPlayers(state.players);
-      setJoinedTableId(state.tableId);
+      setTableState(state);
     });
 
     return () => {
@@ -89,16 +86,34 @@ export function TableLobby() {
           Join
         </button>
       </form>
-      {joinedTableId && (
+      {tableState && (
         <div className="mt-3 border-t border-zinc-200 pt-3 dark:border-zinc-600">
           <p className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
-            Table &quot;{joinedTableId}&quot; — Players
+            Table &quot;{tableState.tableId}&quot; — {tableState.phase}
           </p>
-          <ul className="mt-1 list-inside list-disc text-xs text-zinc-600 dark:text-zinc-400">
-            {players.length === 0
-              ? "—"
-              : players.map((p) => <li key={p.id}>{p.name}</li>)}
-          </ul>
+          <div className="mt-2 grid grid-cols-2 gap-1 text-xs">
+            {Array.from({ length: SEATS }, (_, seat) => {
+              const team = TEAM_A_SEATS.includes(seat as 0 | 2) ? "A" : "B";
+              const player = tableState.players.find((p) => p.seat === seat);
+              const isTurn = tableState.phase === "PLAYING" && tableState.turnSeat === seat;
+              return (
+                <div
+                  key={seat}
+                  className={`rounded border px-2 py-1 ${
+                    isTurn
+                      ? "border-amber-500 bg-amber-50 dark:border-amber-400 dark:bg-amber-950/40"
+                      : "border-zinc-200 dark:border-zinc-600"
+                  }`}
+                >
+                  <span className="text-zinc-500 dark:text-zinc-400">Seat {seat} (Team {team})</span>
+                  <div className="font-medium text-zinc-800 dark:text-zinc-200">
+                    {player ? player.name : "—"}
+                    {isTurn && " ← turn"}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
     </div>

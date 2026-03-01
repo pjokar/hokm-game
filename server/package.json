@@ -7,7 +7,9 @@
     "dev": "pnpm run -F @hokm/shared build && nodemon -e ts --exec tsx src/index.ts",
     "build": "tsc",
     "start": "tsx src/index.ts",
-    "start:prod": "node dist/index.js"
+    "start:prod": "node dist/index.js",
+    "test": "vitest run",
+    "test:watch": "vitest"
   },
   "dependencies": {
     "@hokm/shared": "workspace:*",
@@ -21,6 +23,7 @@
     "@types/node": "^20.0.0",
     "nodemon": "^3.1.7",
     "tsx": "^4.19.2",
-    "typescript": "^5.0.0"
+    "typescript": "^5.0.0",
+    "vitest": "^3.2.4"
   }
 }

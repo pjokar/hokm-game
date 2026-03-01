@@ -9,12 +9,20 @@ export interface Card {
     rank: Rank;
     suit: Suit;
 }
+export declare const SEATS = 4;
+/** Team A: seats 0,2 — Team B: seats 1,3 */
+export declare const TEAM_A_SEATS: readonly [0, 2];
+export declare const TEAM_B_SEATS: readonly [1, 3];
 export interface Player {
     id: string;
     name: string;
+    seat: number;
 }
+export type TablePhase = "LOBBY" | "PLAYING";
 export interface TableState {
     tableId: string;
+    phase: TablePhase;
+    turnSeat: number;
     players: Player[];
 }
 export interface TableJoinPayload {
