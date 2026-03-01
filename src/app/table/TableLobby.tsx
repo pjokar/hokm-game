@@ -1,0 +1,103 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { io, type Socket } from "socket.io-client";
+import { getGameServerUrl } from "@/lib/game-server";
+
+type Player = { id: string; name: string };
+type TableState = { tableId: string; players: Player[] };
+
+export function TableLobby() {
+  const socketRef = useRef<Socket | null>(null);
+  const [connected, setConnected] = useState(false);
+  const [name, setName] = useState("");
+  const [tableId, setTableId] = useState("");
+  const [players, setPlayers] = useState<Player[]>([]);
+  const [joinedTableId, setJoinedTableId] = useState<string | null>(null);
+
+  useEffect(() => {
+    const url = getGameServerUrl();
+    const socket = io(url, { autoConnect: true });
+    socketRef.current = socket;
+
+    socket.on("connect", () => setConnected(true));
+    socket.on("disconnect", () => {
+      setConnected(false);
+      setPlayers([]);
+      setJoinedTableId(null);
+    });
+    socket.on("table:state", (state: TableState) => {
+      setPlayers(state.players);
+      setJoinedTableId(state.tableId);
+    });
+
+    return () => {
+      socket.off("connect");
+      socket.off("disconnect");
+      socket.off("table:state");
+      socket.disconnect();
+      socketRef.current = null;
+    };
+  }, []);
+
+  function handleJoin(e: React.FormEvent) {
+    e.preventDefault();
+    const s = socketRef.current;
+    const n = name.trim();
+    const t = tableId.trim();
+    if (!s?.connected || !n || !t) return;
+    s.emit("table:join", { tableId: t, playerName: n });
+  }
+
+  return (
+    <div className="rounded-lg border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-700 dark:bg-zinc-800 min-w-[240px]">
+      <h2 className="text-sm font-semibold text-zinc-700 dark:text-zinc-300 mb-3">
+        Lobby
+      </h2>
+      <p className="text-xs text-zinc-500 dark:text-zinc-400 mb-3">
+        {connected ? (
+          <span className="text-green-600 dark:text-green-400">Connected</span>
+        ) : (
+          <span className="text-amber-600 dark:text-amber-400">Disconnected</span>
+        )}
+      </p>
+      <form onSubmit={handleJoin} className="space-y-2">
+        <input
+          type="text"
+          placeholder="Name"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          className="w-full rounded border border-zinc-300 px-2 py-1.5 text-sm dark:border-zinc-600 dark:bg-zinc-700 dark:text-zinc-100"
+          disabled={!connected}
+        />
+        <input
+          type="text"
+          placeholder="Table ID"
+          value={tableId}
+          onChange={(e) => setTableId(e.target.value)}
+          className="w-full rounded border border-zinc-300 px-2 py-1.5 text-sm dark:border-zinc-600 dark:bg-zinc-700 dark:text-zinc-100"
+          disabled={!connected}
+        />
+        <button
+          type="submit"
+          disabled={!connected || !name.trim() || !tableId.trim()}
+          className="w-full rounded bg-zinc-800 py-1.5 text-sm font-medium text-white hover:bg-zinc-700 disabled:opacity-50 dark:bg-zinc-600 dark:hover:bg-zinc-500"
+        >
+          Join
+        </button>
+      </form>
+      {joinedTableId && (
+        <div className="mt-3 border-t border-zinc-200 pt-3 dark:border-zinc-600">
+          <p className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
+            Table &quot;{joinedTableId}&quot; — Players
+          </p>
+          <ul className="mt-1 list-inside list-disc text-xs text-zinc-600 dark:text-zinc-400">
+            {players.length === 0
+              ? "—"
+              : players.map((p) => <li key={p.id}>{p.name}</li>)}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
