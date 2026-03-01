@@ -3,12 +3,15 @@
 import { useEffect, useRef, useState } from "react";
 import { io, type Socket } from "socket.io-client";
 import { getGameServerUrl } from "@/lib/game-server";
-
-type Player = { id: string; name: string };
-type TableState = { tableId: string; players: Player[] };
+import type {
+  ClientToServerEvents,
+  Player,
+  ServerToClientEvents,
+  TableState,
+} from "@hokm/shared";
 
 export function TableLobby() {
-  const socketRef = useRef<Socket | null>(null);
+  const socketRef = useRef<Socket<ServerToClientEvents, ClientToServerEvents> | null>(null);
   const [connected, setConnected] = useState(false);
   const [name, setName] = useState("");
   const [tableId, setTableId] = useState("");
@@ -17,7 +20,7 @@ export function TableLobby() {
 
   useEffect(() => {
     const url = getGameServerUrl();
-    const socket = io(url, { autoConnect: true });
+    const socket = io(url, { autoConnect: true }) as Socket<ServerToClientEvents, ClientToServerEvents>;
     socketRef.current = socket;
 
     socket.on("connect", () => setConnected(true));

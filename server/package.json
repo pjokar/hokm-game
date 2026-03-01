@@ -4,11 +4,13 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "nodemon -e ts --exec tsx src/index.ts",
+    "dev": "pnpm run -F @hokm/shared build && nodemon -e ts --exec tsx src/index.ts",
     "build": "tsc",
-    "start": "node dist/index.js"
+    "start": "tsx src/index.ts",
+    "start:prod": "node dist/index.js"
   },
   "dependencies": {
+    "@hokm/shared": "workspace:*",
     "cors": "^2.8.5",
     "express": "^4.21.0",
     "socket.io": "^4.8.0"

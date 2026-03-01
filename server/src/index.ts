@@ -4,24 +4,30 @@ import { createServer } from "http";
 import type { Socket } from "socket.io";
 import { Server } from "socket.io";
 import cors from "cors";
+import type {
+  ClientToServerEvents,
+  Player,
+  ServerToClientEvents,
+  TableState,
+} from "@hokm/shared";
 
 const app = express();
 app.use(cors({ origin: "http://localhost:3000" }));
 
 const httpServer = createServer(app);
 
-const io = new Server(httpServer, {
+const io = new Server<ClientToServerEvents, ServerToClientEvents>(httpServer, {
   cors: { origin: "http://localhost:3000" },
 });
 
 // In-memory: tableId -> players
-const tables = new Map<string, { id: string; name: string }[]>();
+const tables = new Map<string, Player[]>();
 
 function roomName(tableId: string): string {
   return `table:${tableId}`;
 }
 
-function getTableState(tableId: string) {
+function getTableState(tableId: string): TableState {
   return {
     tableId,
     players: tables.get(tableId) ?? [],
@@ -37,8 +43,8 @@ app.get("/health", (_req: Request, res: Response) => {
   res.json({ ok: true });
 });
 
-io.on("connection", (socket: Socket) => {
-  socket.on("table:join", (payload: { tableId: string; playerName: string }) => {
+io.on("connection", (socket: Socket<ClientToServerEvents, ServerToClientEvents>) => {
+  socket.on("table:join", (payload) => {
     const { tableId, playerName } = payload ?? {};
     if (!tableId || !playerName) return;
 
