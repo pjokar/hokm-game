@@ -18,7 +18,8 @@ const GREEN_TABLE = 0x228b22;
 const CARD_WIDTH = 48;
 const CARD_HEIGHT = 68;
 const CARD_RADIUS = 6;
-const CARD_LIFT = -14;
+const CARD_HOVER_SCALE = 1.08;
+const CARD_HOVER_LIFT = -12;
 const TWEEN_DURATION_MS = 350;
 
 function createCardView(card: CardData): IContainer {
@@ -96,15 +97,17 @@ export function PixiTable() {
         view.x = layout.x;
         view.y = layout.y;
         view.rotation = layout.rotation;
-        view.zIndex = 0;
+        view.zIndex = i;
 
         view.on("pointerover", () => {
-          view.y = layout.y + CARD_LIFT;
-          view.zIndex = 10;
+          view.zIndex = 100;
+          view.scale.set(CARD_HOVER_SCALE);
+          view.y = layout.y + CARD_HOVER_LIFT;
         });
         view.on("pointerout", () => {
+          view.zIndex = i;
+          view.scale.set(1);
           view.y = layout.y;
-          view.zIndex = 0;
         });
         view.on("pointerdown", () => {
           view.eventMode = "none";
