@@ -1,36 +1,63 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Hokm
 
-## Getting Started
+Multiplayer Hokm card game (MVP): Next.js client + Node/Socket.IO server.
 
-First, run the development server:
+## Setup
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+pnpm install
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Build shared types (used by server and client):
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+pnpm run -F @hokm/shared build
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Start
 
-## Learn More
+**Web only** (client on http://localhost:3000):
 
-To learn more about Next.js, take a look at the following resources:
+```bash
+pnpm run dev
+# or
+pnpm run dev:web
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+**Server only** (game server; builds shared first):
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```bash
+pnpm run dev:server
+```
 
-## Deploy on Vercel
+**Web + server in parallel** (one terminal):
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+```bash
+pnpm run dev:all
+```
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Then open http://localhost:3000 and go to `/table`.
+
+## Env vars
+
+| Variable | Where | Default | Description |
+|----------|--------|---------|-------------|
+| `PORT` | Server | `3001` | Game server port. |
+| `NEXT_PUBLIC_GAME_SERVER_URL` | Client | `http://localhost:3001` | Socket.IO server URL. |
+
+Optional: create `.env.local` (client) and set `NEXT_PUBLIC_GAME_SERVER_URL` if the server runs elsewhere.
+
+## Lint
+
+```bash
+pnpm run lint
+```
+
+Runs ESLint on the Next.js app (server and `packages/` are ignored).
+
+## MVP features
+
+- **Table & seats**: 4 seats, teams (0,2) vs (1,3), phase LOBBY → PLAYING when full, turn order.
+- **Cards**: Server deals 13 cards per player; play card on your turn; current trick shown; hands sent privately.
+- **Reconnect**: Player token stored in localStorage per table; rejoin with same token; 60s grace period after disconnect; only one active connection per player.
+- **UI**: Lobby with seats/teams/turn; Pixi.js table (via @pixi/react) for hand and trick.
