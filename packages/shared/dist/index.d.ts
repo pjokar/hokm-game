@@ -20,6 +20,7 @@ export interface Player {
     id: string;
     name: string;
     seat: number;
+    connected: boolean;
 }
 export type TablePhase = "LOBBY" | "PLAYING";
 /** currentTrick[seat] = cardId played by that seat (or null). Length 4. */
@@ -32,7 +33,19 @@ export interface TableState {
 }
 export interface TableJoinPayload {
     tableId: string;
-    playerName: string;
+    /** Required for new join; omit for reconnect with playerToken */
+    playerName?: string;
+    /** For reconnect: previously received from server and stored in localStorage */
+    playerToken?: string;
+}
+export interface TableJoinedPayload {
+    tableId: string;
+    playerToken: string;
+    playerId: string;
+}
+export interface TableJoinErrorPayload {
+    tableId: string;
+    reason: "already_connected";
 }
 export interface PlayCardPayload {
     tableId: string;
@@ -46,6 +59,8 @@ export interface ClientToServerEvents {
 /** Events the server sends → client listens */
 export interface ServerToClientEvents {
     "table:state": (state: TableState) => void;
+    "table:joined": (payload: TableJoinedPayload) => void;
+    "table:join:error": (payload: TableJoinErrorPayload) => void;
     "game:hand": (hand: CardId[]) => void;
 }
 //# sourceMappingURL=index.d.ts.map

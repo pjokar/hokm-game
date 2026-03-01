@@ -73,6 +73,7 @@ describe("TableState (4 tabs join)", () => {
 
     const names = s.players.map((p) => p.name).sort();
     expect(names).toEqual(["Player0", "Player1", "Player2", "Player3"]);
+    expect(s.players.every((p) => p.connected === true)).toBe(true);
 
     expect(s.currentTrick).toBeDefined();
     expect(s.currentTrick.length).toBe(SEATS);

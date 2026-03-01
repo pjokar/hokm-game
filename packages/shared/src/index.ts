@@ -36,9 +36,10 @@ export const TEAM_A_SEATS = [0, 2] as const;
 export const TEAM_B_SEATS = [1, 3] as const;
 
 export interface Player {
-  id: string;
+  id: string;   // persistent server id (for reconnect)
   name: string;
   seat: number; // 0..SEATS-1
+  connected: boolean;
 }
 
 export type TablePhase = "LOBBY" | "PLAYING";
@@ -55,7 +56,21 @@ export interface TableState {
 // --- Socket.IO event payloads ---
 export interface TableJoinPayload {
   tableId: string;
-  playerName: string;
+  /** Required for new join; omit for reconnect with playerToken */
+  playerName?: string;
+  /** For reconnect: previously received from server and stored in localStorage */
+  playerToken?: string;
+}
+
+export interface TableJoinedPayload {
+  tableId: string;
+  playerToken: string;
+  playerId: string;
+}
+
+export interface TableJoinErrorPayload {
+  tableId: string;
+  reason: "already_connected";
 }
 
 export interface PlayCardPayload {
@@ -72,5 +87,7 @@ export interface ClientToServerEvents {
 /** Events the server sends → client listens */
 export interface ServerToClientEvents {
   "table:state": (state: TableState) => void;
+  "table:joined": (payload: TableJoinedPayload) => void;
+  "table:join:error": (payload: TableJoinErrorPayload) => void;
   "game:hand": (hand: CardId[]) => void;
 }

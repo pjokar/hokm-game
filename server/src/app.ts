@@ -22,14 +22,33 @@ export const io = new Server<ClientToServerEvents, ServerToClientEvents>(httpSer
   cors: { origin: "http://localhost:3000" },
 });
 
+/** Internal: persistent id, token for reconnect, socketId null when disconnected */
+interface PlayerRecord {
+  id: string;
+  name: string;
+  seat: number;
+  token: string;
+  socketId: string | null;
+}
+
 interface TableData {
-  players: Player[];
+  players: PlayerRecord[];
   phase: TableState["phase"];
   turnSeat: number;
-  hands: CardId[][]; // hands[seat] = cardIds
-  currentTrick: (CardId | null)[]; // length SEATS
+  hands: CardId[][];
+  currentTrick: (CardId | null)[];
 }
+
 const tables = new Map<string, TableData>();
+/** Key: `${tableId}:${playerId}` → timeout handle for 60s cleanup */
+const disconnectTimeouts = new Map<string, NodeJS.Timeout>();
+
+function randomId(): string {
+  return Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
+}
+function randomToken(): string {
+  return Math.random().toString(36).slice(2, 18) + Math.random().toString(36).slice(2, 18);
+}
 
 function roomName(tableId: string): string {
   return `table:${tableId}`;
@@ -48,11 +67,17 @@ function getTableState(tableId: string): TableState {
   const data = tables.get(tableId);
   if (!data)
     return { tableId, phase: "LOBBY", turnSeat: 0, players: [], currentTrick: [null, null, null, null] };
+  const players: Player[] = data.players.map((p) => ({
+    id: p.id,
+    name: p.name,
+    seat: p.seat,
+    connected: p.socketId != null,
+  }));
   return {
     tableId,
     phase: data.phase,
     turnSeat: data.turnSeat,
-    players: data.players,
+    players,
     currentTrick: data.currentTrick,
   };
 }
@@ -70,7 +95,8 @@ function dealAndSendHands(tableId: string, data: TableData) {
   data.currentTrick = [null, null, null, null];
 
   for (const player of data.players) {
-    const socket = io.sockets.sockets.get(player.id);
+    if (!player.socketId) continue;
+    const socket = io.sockets.sockets.get(player.socketId);
     if (socket && data.hands[player.seat]?.length)
       socket.emit("game:hand", data.hands[player.seat]);
   }
@@ -80,10 +106,42 @@ app.get("/health", (_req: Request, res: Response) => {
   res.json({ ok: true });
 });
 
+function clearDisconnectTimeout(tableId: string, playerId: string) {
+  const key = `${tableId}:${playerId}`;
+  const t = disconnectTimeouts.get(key);
+  if (t) {
+    clearTimeout(t);
+    disconnectTimeouts.delete(key);
+  }
+}
+
+function scheduleDisconnectCleanup(tableId: string, playerId: string) {
+  const key = `${tableId}:${playerId}`;
+  if (disconnectTimeouts.has(key)) return;
+  const t = setTimeout(() => {
+    disconnectTimeouts.delete(key);
+    const data = tables.get(tableId);
+    if (!data) return;
+    const idx = data.players.findIndex((p) => p.id === playerId);
+    if (idx === -1) return;
+    data.players.splice(idx, 1);
+    for (let i = 0; i < data.players.length; i++) data.players[i].seat = i;
+    if (data.players.length === 0) tables.delete(tableId);
+    else {
+      if (data.players.length < SEATS) {
+        data.phase = "LOBBY";
+        data.turnSeat = 0;
+      }
+      broadcastTableState(tableId);
+    }
+  }, 60_000);
+  disconnectTimeouts.set(key, t);
+}
+
 io.on("connection", (socket: Socket<ClientToServerEvents, ServerToClientEvents>) => {
   socket.on("table:join", (payload) => {
-    const { tableId, playerName } = payload ?? {};
-    if (!tableId || !playerName) return;
+    const { tableId, playerName, playerToken } = payload ?? {};
+    if (!tableId) return;
 
     let data = tables.get(tableId);
     if (!data) {
@@ -97,20 +155,64 @@ io.on("connection", (socket: Socket<ClientToServerEvents, ServerToClientEvents>)
       tables.set(tableId, data);
     }
 
-    const existing = data.players.find((p) => p.id === socket.id);
-    if (!existing) {
-      if (data.players.length >= SEATS) return;
-      const seat = data.players.length;
-      data.players.push({ id: socket.id, name: playerName, seat });
-      if (data.players.length === SEATS) {
-        data.phase = "PLAYING";
-        data.turnSeat = 0;
-        dealAndSendHands(tableId, data);
+    // Reconnect by token: only if player has no active connection
+    if (playerToken && typeof playerToken === "string") {
+      const player = data.players.find((p) => p.token === playerToken);
+      if (player) {
+        if (player.socketId != null) {
+          socket.emit("table:join:error", { tableId, reason: "already_connected" });
+          return;
+        }
+        clearDisconnectTimeout(tableId, player.id);
+        player.socketId = socket.id;
+        (socket as unknown as { tableId?: string }).tableId = tableId;
+        (socket as unknown as { playerId?: string }).playerId = player.id;
+        socket.join(roomName(tableId));
+        socket.emit("table:joined", {
+          tableId,
+          playerToken: player.token,
+          playerId: player.id,
+        });
+        broadcastTableState(tableId);
+        if (data.phase === "PLAYING" && data.hands[player.seat]?.length) {
+          socket.emit("game:hand", data.hands[player.seat]);
+        }
+        return;
       }
-      (socket as unknown as { tableId?: string }).tableId = tableId;
+    }
+
+    // New join: require playerName
+    if (!playerName || typeof playerName !== "string" || !playerName.trim()) return;
+
+    const existingBySocket = data.players.find((p) => p.socketId === socket.id);
+    if (existingBySocket) {
+      socket.join(roomName(tableId));
+      broadcastTableState(tableId);
+      return;
+    }
+    if (data.players.length >= SEATS) return;
+
+    const id = randomId();
+    const token = randomToken();
+    const seat = data.players.length;
+    data.players.push({
+      id,
+      name: playerName.trim(),
+      seat,
+      token,
+      socketId: socket.id,
+    });
+    (socket as unknown as { tableId?: string }).tableId = tableId;
+    (socket as unknown as { playerId?: string }).playerId = id;
+
+    if (data.players.length === SEATS) {
+      data.phase = "PLAYING";
+      data.turnSeat = 0;
+      dealAndSendHands(tableId, data);
     }
 
     socket.join(roomName(tableId));
+    socket.emit("table:joined", { tableId, playerToken: token, playerId: id });
     broadcastTableState(tableId);
   });
 
@@ -121,7 +223,7 @@ io.on("connection", (socket: Socket<ClientToServerEvents, ServerToClientEvents>)
     const data = tables.get(tableId);
     if (!data || data.phase !== "PLAYING") return;
 
-    const player = data.players.find((p) => p.id === socket.id);
+    const player = data.players.find((p) => p.socketId === socket.id);
     if (!player || player.seat !== data.turnSeat) return;
 
     const hand = data.hands[player.seat];
@@ -143,22 +245,16 @@ io.on("connection", (socket: Socket<ClientToServerEvents, ServerToClientEvents>)
 
   socket.on("disconnect", () => {
     const tableId = (socket as unknown as { tableId?: string }).tableId;
+    const playerId = (socket as unknown as { playerId?: string }).playerId;
     if (!tableId) return;
 
     const data = tables.get(tableId);
-    if (data) {
-      const idx = data.players.findIndex((p) => p.id === socket.id);
-      if (idx !== -1) {
-        data.players.splice(idx, 1);
-        for (let i = 0; i < data.players.length; i++) data.players[i].seat = i;
-        if (data.players.length === 0) tables.delete(tableId);
-        else {
-          if (data.players.length < SEATS) {
-            data.phase = "LOBBY";
-            data.turnSeat = 0;
-          }
-          broadcastTableState(tableId);
-        }
+    if (data && playerId) {
+      const player = data.players.find((p) => p.id === playerId && p.socketId === socket.id);
+      if (player) {
+        player.socketId = null;
+        broadcastTableState(tableId);
+        scheduleDisconnectCleanup(tableId, playerId);
       }
     }
   });
