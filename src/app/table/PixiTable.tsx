@@ -2,7 +2,7 @@
 
 import { Application, extend } from "@pixi/react";
 import { Container, Graphics, Text } from "pixi.js";
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { cardIdToCard, getCardLabel } from "@/lib/hokm/cards";
 import { getHandFanLayout, getTrickCardPosition } from "@/lib/hokm/tableLayout";
 import type { TableState } from "@hokm/shared";
@@ -86,6 +86,46 @@ export function PixiTable({ hand, tableState, mySeat, onPlayCard }: PixiTablePro
   const isMyTurn =
     mySeat !== null && tableState.phase === "PLAYING" && tableState.turnSeat === mySeat;
 
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const [size, setSize] = useState({ width: WIDTH, height: HEIGHT });
+
+  const resolution = useMemo(() => {
+    if (typeof window === "undefined") return 1;
+    const dpr = window.devicePixelRatio || 1;
+    return Math.min(dpr, 2);
+  }, []);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container || typeof ResizeObserver === "undefined") return;
+
+    const updateSize = () => {
+      const containerWidth = container.clientWidth || WIDTH;
+      const clampedWidth = Math.min(containerWidth, WIDTH);
+      const aspectRatio = WIDTH / HEIGHT;
+      const nextWidth = clampedWidth;
+      const nextHeight = nextWidth / aspectRatio;
+
+      setSize((prev) =>
+        prev.width === nextWidth && prev.height === nextHeight
+          ? prev
+          : { width: nextWidth, height: nextHeight }
+      );
+    };
+
+    updateSize();
+
+    const observer = new ResizeObserver(() => {
+      updateSize();
+    });
+
+    observer.observe(container);
+
+    return () => {
+      observer.disconnect();
+    };
+  }, []);
+
   const drawBackground = useCallback((g: Graphics) => {
     g.clear();
     g.setFillStyle({ color: GREEN_TABLE });
@@ -97,12 +137,19 @@ export function PixiTable({ hand, tableState, mySeat, onPlayCard }: PixiTablePro
   const handLayouts = useMemo(() => getHandFanLayout(hand.length), [hand.length]);
 
   return (
-    <div className="max-w-full" style={{ maxWidth: WIDTH }} aria-hidden>
+    <div
+      ref={containerRef}
+      className="w-full max-w-full"
+      style={{ maxWidth: WIDTH }}
+      aria-hidden
+    >
       <Application
-        width={WIDTH}
-        height={HEIGHT}
+        width={size.width}
+        height={size.height}
         backgroundColor={GREEN_TABLE}
         antialias
+        resolution={resolution}
+        autoDensity
       >
         <pixiContainer sortableChildren>
           <pixiGraphics draw={drawBackground} />
