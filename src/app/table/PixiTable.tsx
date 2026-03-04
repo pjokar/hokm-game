@@ -4,6 +4,7 @@ import { Application, extend } from "@pixi/react";
 import { Container, Graphics, Text, type Application as PixiApplication } from "pixi.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { TableScene } from "@/lib/gameview/TableScene";
+import { getDummyHand } from "@/lib/hokm/cards";
 import type { TableState } from "@hokm/shared";
 import type { CardId } from "@hokm/shared";
 
@@ -81,7 +82,8 @@ export function PixiTable({ hand, tableState, mySeat, onPlayCard }: PixiTablePro
     if (!sceneRef.current) return;
     const isMyTurn =
       mySeat !== null && tableState.phase === "PLAYING" && tableState.turnSeat === mySeat;
-    sceneRef.current.setHand(hand, {
+    const effectiveHand = hand.length ? hand : getDummyHand();
+    sceneRef.current.setHand(effectiveHand, {
       interactive: isMyTurn,
       onPlayCard: isMyTurn ? onPlayCard : undefined,
     });

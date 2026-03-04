@@ -5,7 +5,7 @@ import {
   Text,
   type FederatedPointerEvent,
 } from "pixi.js";
-import { cardIdToCard, getCardLabel, getDummyHand } from "@/lib/hokm/cards";
+import { cardIdToCard, getCardLabel } from "@/lib/hokm/cards";
 import { getHandFanLayout, getTrickCardPosition, TABLE_CENTER } from "@/lib/hokm/tableLayout";
 import { runTween } from "@/lib/hokm/tween";
 import type { CardId, TableState } from "@hokm/shared";
@@ -83,8 +83,7 @@ export class TableScene {
   setHand(cards: CardId[], options?: HandOptions) {
     this.interactive = options?.interactive ?? false;
     this.onPlayCard = options?.onPlayCard;
-    const renderHand = cards.length ? cards : getDummyHand();
-    this.buildHand(renderHand);
+    this.buildHand(cards);
   }
 
   setTableState(tableState: TableState) {
