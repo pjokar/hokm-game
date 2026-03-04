@@ -22,14 +22,15 @@ export function getCardLabel(card: Card): string {
   return `${card.rank}${card.suit}`;
 }
 
-/** 13 dummy cards for the hand */
-export function getDummyHand(): Card[] {
-  const hand: Card[] = [];
+/** 13 dummy CardIds for a demo hand */
+export function getDummyHand(): CardId[] {
+  const hand: CardId[] = [];
   for (let i = 0; i < 13; i++) {
-    hand.push({
-      rank: RANKS[i % RANKS.length],
-      suit: SUITS[i % 4],
-    });
+    const rank = RANKS[i % RANKS.length];
+    const suit = SUITS[i % 4];
+    const suitIndex = SUITS.indexOf(suit);
+    const suitLetter = SUIT_LETTERS[suitIndex] ?? "S";
+    hand.push(`${rank}${suitLetter}` as CardId);
   }
   return hand;
 }

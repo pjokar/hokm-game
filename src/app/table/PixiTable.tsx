@@ -3,8 +3,9 @@
 import { Application, extend } from "@pixi/react";
 import { Container, Graphics, Text } from "pixi.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { cardIdToCard, getCardLabel } from "@/lib/hokm/cards";
-import { getHandFanLayout, getTrickCardPosition } from "@/lib/hokm/tableLayout";
+import { cardIdToCard, getCardLabel, getDummyHand } from "@/lib/hokm/cards";
+import { getHandFanLayout, getTrickCardPosition, TABLE_CENTER } from "@/lib/hokm/tableLayout";
+import { runTween } from "@/lib/hokm/tween";
 import type { TableState } from "@hokm/shared";
 import type { CardId } from "@hokm/shared";
 
@@ -27,9 +28,9 @@ export interface PixiTableProps {
 
 function CardView({
   cardId,
-  x,
-  y,
-  rotation = 0,
+  x: baseX,
+  y: baseY,
+  rotation: baseRotation = 0,
   interactive,
   onPlay,
 }: {
@@ -56,18 +57,104 @@ function CardView({
     []
   );
 
+  const [hoverOffset, setHoverOffset] = useState(0);
+  const hoverTweenCancelRef = useRef<(() => void) | null>(null);
+  const hoverTargetRef = useRef(0);
+
+  const [animPos, setAnimPos] = useState<{
+    x: number;
+    y: number;
+    rotation: number;
+  } | null>(null);
+  const animCancelRef = useRef<(() => void) | null>(null);
+  const [isAnimating, setIsAnimating] = useState(false);
+
+  const currentX = animPos?.x ?? baseX;
+  const currentY = (animPos?.y ?? baseY) + hoverOffset;
+  const currentRotation = animPos?.rotation ?? baseRotation;
+
+  const startHoverTween = useCallback((targetOffset: number) => {
+    if (!interactive) return;
+    hoverTargetRef.current = targetOffset;
+    hoverTweenCancelRef.current?.();
+
+    const startOffset = hoverOffset;
+    const delta = targetOffset - startOffset;
+
+    hoverTweenCancelRef.current = runTween(150, (t) => {
+      setHoverOffset(startOffset + delta * t);
+    });
+  }, [hoverOffset, interactive]);
+
+  const handlePointerOver = useCallback(() => {
+    if (!interactive || isAnimating) return;
+    startHoverTween(-12);
+  }, [interactive, isAnimating, startHoverTween]);
+
+  const handlePointerOut = useCallback(() => {
+    if (!interactive || isAnimating) return;
+    startHoverTween(0);
+  }, [interactive, isAnimating, startHoverTween]);
+
+  const handlePointerTap = useCallback(() => {
+    if (!interactive || isAnimating) return;
+    setIsAnimating(true);
+    hoverTweenCancelRef.current?.();
+    setHoverOffset(0);
+
+    const start = {
+      x: currentX,
+      y: currentY,
+      rotation: currentRotation,
+    };
+    const target = {
+      x: TABLE_CENTER.x,
+      y: TABLE_CENTER.y,
+      rotation: 0,
+    };
+
+    animCancelRef.current?.();
+    animCancelRef.current = runTween(
+      300,
+      (t) => {
+        setAnimPos({
+          x: start.x + (target.x - start.x) * t,
+          y: start.y + (target.y - start.y) * t,
+          rotation: start.rotation + (target.rotation - start.rotation) * t,
+        });
+      },
+      undefined,
+      () => {
+        setIsAnimating(false);
+        if (onPlay) onPlay();
+      }
+    );
+  }, [interactive, isAnimating, currentX, currentY, currentRotation, onPlay]);
+
+  useEffect(() => {
+    return () => {
+      hoverTweenCancelRef.current?.();
+      animCancelRef.current?.();
+    };
+  }, []);
+
   return (
     <pixiContainer
-      x={x}
-      y={y}
-      rotation={rotation}
+      x={currentX}
+      y={currentY}
+      rotation={currentRotation}
       pivot={{ x: CARD_WIDTH / 2, y: CARD_HEIGHT / 2 }}
-      eventMode={interactive ? "static" : "none"}
-      cursor={interactive ? "pointer" : undefined}
-      onPointerDown={interactive && onPlay ? onPlay : undefined}
+      eventMode={interactive && !isAnimating ? "static" : "none"}
+      cursor={interactive && !isAnimating ? "pointer" : undefined}
+      onPointerOver={handlePointerOver}
+      onPointerOut={handlePointerOut}
+      onPointerTap={handlePointerTap}
       sortableChildren
     >
-      <pixiGraphics draw={drawCard} />
+      <pixiGraphics
+        draw={drawCard}
+        tint={isAnimating ? 0xf5f5f5 : 0xffffff}
+      />
       <pixiText
         text={label}
         x={6}
@@ -134,7 +221,11 @@ export function PixiTable({ hand, tableState, mySeat, onPlayCard }: PixiTablePro
   }, []);
 
   const trick = tableState.currentTrick ?? [];
-  const handLayouts = useMemo(() => getHandFanLayout(hand.length), [hand.length]);
+  const renderHand = hand.length ? hand : getDummyHand();
+  const handLayouts = useMemo(
+    () => getHandFanLayout(renderHand.length),
+    [renderHand.length]
+  );
 
   return (
     <div
@@ -175,21 +266,23 @@ export function PixiTable({ hand, tableState, mySeat, onPlayCard }: PixiTablePro
               )
           )}
 
-          {/* Hand */}
-          {hand.map((cardId, i) => {
-            const layout = handLayouts[i];
-            return (
-              <CardView
-                key={`hand-${cardId}-${i}`}
-                cardId={cardId}
-                x={layout.x}
-                y={layout.y}
-                rotation={layout.rotation}
-                interactive={isMyTurn}
-                onPlay={isMyTurn ? () => onPlayCard(cardId) : undefined}
-              />
-            );
-          })}
+          {/* Hand container with fanned cards */}
+          <pixiContainer sortableChildren>
+            {renderHand.map((cardId, i) => {
+              const layout = handLayouts[i];
+              return (
+                <CardView
+                  key={`hand-${cardId}-${i}`}
+                  cardId={cardId}
+                  x={layout.x}
+                  y={layout.y}
+                  rotation={layout.rotation}
+                  interactive={isMyTurn}
+                  onPlay={isMyTurn ? () => onPlayCard(cardId) : undefined}
+                />
+              );
+            })}
+          </pixiContainer>
         </pixiContainer>
       </Application>
     </div>
