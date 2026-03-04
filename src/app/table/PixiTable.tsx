@@ -39,7 +39,11 @@ export function PixiTable({ hand, tableState, mySeat, onPlayCard }: PixiTablePro
     if (!container || typeof ResizeObserver === "undefined") return;
 
     const updateSize = () => {
-      const containerWidth = container.clientWidth || WIDTH;
+      const containerWidth = container.clientWidth;
+      if (!containerWidth) {
+        // Skip updates when the container is not laid out yet.
+        return;
+      }
       const clampedWidth = Math.min(containerWidth, WIDTH);
       const aspectRatio = WIDTH / HEIGHT;
       const nextWidth = clampedWidth;

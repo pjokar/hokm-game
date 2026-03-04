@@ -75,6 +75,10 @@ export class TableScene {
   }
 
   resize(width: number, height: number) {
+    if (width <= 0 || height <= 0) {
+      // Avoid updating when canvas has no size yet.
+      return;
+    }
     this.width = width;
     this.height = height;
     this.drawBackground();
