@@ -3,6 +3,7 @@
 import { useMemo } from "react";
 import { PixiTable } from "./PixiTable";
 import { useClientTableState } from "@/lib/table/clientTableState";
+import { GAME_SERVER_URL } from "@/lib/config";
 import type { TableState, CardId } from "@hokm/shared";
 import { SEATS } from "@hokm/shared";
 
@@ -50,6 +51,10 @@ export function TableDebugClient() {
         </p>
         <p className="text-xs text-zinc-500 dark:text-zinc-400 mb-2">
           Turn seat: <span className="font-medium">{state.turnSeat ?? "—"}</span>
+        </p>
+        <p className="text-xs text-zinc-500 dark:text-zinc-400 mb-2 break-all">
+          GAME_SERVER_URL:{" "}
+          <span className="font-mono text-[11px]">{GAME_SERVER_URL}</span>
         </p>
         <div className="flex gap-2 mb-3">
           <button

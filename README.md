@@ -43,9 +43,13 @@ Then open http://localhost:3000 and go to `/table`.
 | Variable | Where | Default | Description |
 |----------|--------|---------|-------------|
 | `PORT` | Server | `3001` | Game server port. |
-| `NEXT_PUBLIC_GAME_SERVER_URL` | Client | `http://localhost:3001` | Socket.IO server URL. |
+| `NEXT_PUBLIC_GAME_SERVER_URL` | Client | `http://localhost:4000` | Game server base URL (used by the client to talk to the Socket.IO server). |
 
-Optional: create `.env.local` (client) and set `NEXT_PUBLIC_GAME_SERVER_URL` if the server runs elsewhere.
+Optional: create `.env.local` (client) and set `NEXT_PUBLIC_GAME_SERVER_URL` if the server runs elsewhere, e.g.:
+
+```bash
+NEXT_PUBLIC_GAME_SERVER_URL="https://my-hokm-game-server.example.com"
+```
 
 ## Lint
 
